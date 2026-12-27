@@ -66,6 +66,11 @@ on:
         required: false
         type: string
         default: ''
+      dry_run:
+        description: 'Do everything except the push (checks that the deploy key may write)'
+        required: false
+        type: boolean
+        default: false
     secrets:
       deploy_key:
         description: 'Deploy key for pushing changes to https://github.com/ropean/scoop'
@@ -113,7 +118,8 @@ jobs:
           ASSET_URL="https://github.com/${{ inputs.source_repo }}/releases/download/${{ steps.get_version.outputs.VERSION }}/${{ inputs.exe_name }}"
 
           # Always use token authentication (empty token is ignored for public repos)
-          curl -H "Authorization: token ${{ secrets.source_repo_token }}" \
+          # -f: a missing asset fails here, instead of its error page being hashed
+          curl -fsS --retry 3 -H "Authorization: token ${{ secrets.source_repo_token }}" \
                -H "Accept: application/octet-stream" \
                -L -o "${{ inputs.exe_name }}" "$ASSET_URL"
 
@@ -321,6 +327,14 @@ jobs:
             # Pull latest changes before pushing to avoid conflicts
             # git pull origin main --rebase
             
-            git push origin main
-            echo "Successfully updated ${{ inputs.app_name }} to version $VERSION"
+            if [ "${{ inputs.dry_run }}" != "true" ]; then
+              git push origin main
+              echo "Successfully updated ${{ inputs.app_name }} to version $VERSION"
+            fi
+          fi
+
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            git push --dry-run origin HEAD:main
+            echo "Dry run: nothing was pushed. The manifest would be:"
+            cat bucket/${{ inputs.app_name }}.json
           fi

@@ -25,13 +25,25 @@ on:
     workflows: ['Build and Release']
     types:
       - completed
+  # By hand, for a release that exists already
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.2.3)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Only check, do not change the bucket'
+        type: boolean
+        default: true
 
 jobs:
   update-scoop:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     uses: ropean/scoop/.github/workflows/update-scoop-call.yml@main
     with:
-      tag: ${{ github.event.workflow_run.head_branch }}
+      tag: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+      dry_run: ${{ inputs.dry_run || false }}
       app_name: 'myhosts'
       exe_name: 'MyHosts.exe'
       source_repo: ${{ github.repository }}
@@ -40,7 +52,6 @@ jobs:
       license_identifier: 'MIT'
       license_url: 'https://github.com/ropean/MyHosts/blob/main/LICENSE'
       shortcut_name: 'MyHosts'
-      shortcut_description: 'Hosts file editor'
       notes: 'MyHosts is a utility that helps you edit and manage the Windows hosts file for network configuration and blocking.'
     secrets:
       deploy_key: ${{ secrets.SCOOP_ROPEAN_DEPLOY_KEY }}
@@ -76,8 +87,14 @@ secrets:
 | `license_identifier`   | string | `MIT`                                                | License identifier               |
 | `license_url`          | string | `https://github.com/{source_repo}/blob/main/LICENSE` | License URL                      |
 | `shortcut_name`        | string | `{app_name}`                                         | Shortcut display name            |
-| `shortcut_description` | string | ``                                                   | Shortcut description             |
+| `shortcut_args`        | string | ``                                                   | Startup arguments of the shortcut |
+| `shortcut_icon`        | string | ``                                                   | Icon file of the shortcut        |
 | `notes`                | string | ``                                                   | Additional notes for the package |
+| `aliases`              | string | ``                                                   | Command aliases, comma-separated |
+| `dry_run`              | boolean | `false`                                              | Do everything except the push    |
+
+A shortcut has no description in Scoop: a third value is passed to the app as its startup
+arguments. See [Scoop Shortcuts](../../docs/Scoop_shortchtus_truth.md).
 
 ## Secrets
 
@@ -154,7 +171,7 @@ The generated manifest follows the Scoop bucket format:
   "url": "https://github.com/ropean/MyHosts/releases/download/1.0.0/MyHosts.exe",
   "hash": "sha256hash...",
   "bin": "MyHosts.exe",
-  "shortcuts": [["MyHosts.exe", "MyHosts", "Hosts file editor"]],
+  "shortcuts": [["MyHosts.exe", "MyHosts"]],
   "notes": "MyHosts is a utility that helps you edit and manage the Windows hosts file...",
   "checkver": {
     "github": "ropean/MyHosts"
@@ -196,7 +213,7 @@ The workflow includes error handling for:
 
 1. **Version Tags**: Use semantic versioning with 'v' prefix (e.g., `v1.0.0`)
 2. **Release Assets**: Ensure your release includes the executable file
-3. **Testing**: Test the workflow with a pre-release first
+3. **Testing**: Run the workflow by hand with `dry_run` and the tag of an existing release
 4. **Monitoring**: Monitor workflow runs for any failures
 5. **Documentation**: Keep your package description and notes up to date
 
